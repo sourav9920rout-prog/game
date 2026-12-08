@@ -1,0 +1,29 @@
+{
+  "entities": {
+    "Room": {
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "maxLength": 5 },
+        "hostName": { "type": "string", "maxLength": 50 },
+        "guestName": { "type": "string", "maxLength": 50 },
+        "gridSize": { "type": "number" },
+        "hostColor": { "type": "string" },
+        "guestColor": { "type": "string" },
+        "status": { "type": "string" },
+        "currentTurn": { "type": "string" },
+        "scores": { "type": "object" },
+        "lines": { "type": "object" },
+        "boxes": { "type": "object" },
+        "winner": { "type": "string" },
+        "lastUpdated": { "type": "timestamp" }
+      },
+      "required": ["roomId", "hostName", "gridSize", "status", "currentTurn"]
+    }
+  },
+  "firestore": {
+    "rooms/{roomId}": {
+      "schema": "Room",
+      "description": "Game room for Dots and Boxes multiplayer"
+    }
+  }
+}

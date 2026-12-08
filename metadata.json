@@ -1,0 +1,6 @@
+{
+  "name": "Dots & Boxes Live",
+  "description": "Real-time multiplayer Dots and Boxes web game with live Firebase synchronization.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
