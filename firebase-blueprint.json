@@ -15,6 +15,9 @@
         "lines": { "type": "object" },
         "boxes": { "type": "object" },
         "winner": { "type": "string" },
+        "hostUndosLeft": { "type": "number" },
+        "guestUndosLeft": { "type": "number" },
+        "moveHistory": { "type": "array" },
         "lastUpdated": { "type": "timestamp" }
       },
       "required": ["roomId", "hostName", "gridSize", "status", "currentTurn"]

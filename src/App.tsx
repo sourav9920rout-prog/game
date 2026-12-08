@@ -23,8 +23,19 @@ import {
   Trophy,
   Grid,
   ArrowRight,
-  MonitorPlay
+  MonitorPlay,
+  Undo2
 } from 'lucide-react';
+
+interface MoveHistoryEntry {
+  lineType: 'h' | 'v';
+  r: number;
+  c: number;
+  closedBoxes: Array<{ r: number; c: number }>;
+  prevTurn: string;
+  prevHostScore: number;
+  prevGuestScore: number;
+}
 
 interface RoomData {
   roomId: string;
@@ -39,6 +50,9 @@ interface RoomData {
   lines: Record<string, { player: string; color: string }>;
   boxes: Record<string, { player: string; color: string; initial: string }>;
   winner: string | null;
+  hostUndosLeft?: number;
+  guestUndosLeft?: number;
+  moveHistory?: MoveHistoryEntry[];
   lastUpdated?: any;
 }
 
@@ -70,10 +84,27 @@ export default function App() {
   const [demoData, setDemoData] = useState<RoomData | null>(null);
   const [isUpdatingMove, setIsUpdatingMove] = useState<boolean>(false);
 
+  // Invite link ?room= state
+  const [pendingInviteRoom, setPendingInviteRoom] = useState<string>(() => {
+    const param = new URLSearchParams(window.location.search).get('room');
+    return param ? param.trim().toUpperCase() : '';
+  });
+  const autoJoinAttemptedRef = useRef<boolean>(false);
+
   // Test connection on mount
   useEffect(() => {
     testConnection();
   }, []);
+
+  // Auto-join if ?room= is present and player name is already saved
+  useEffect(() => {
+    if (pendingInviteRoom && playerName && !isEditingName && !autoJoinAttemptedRef.current) {
+      autoJoinAttemptedRef.current = true;
+      setJoinCode(pendingInviteRoom);
+      setView('join');
+      void joinRoomByCode(pendingInviteRoom, playerName);
+    }
+  }, [pendingInviteRoom, playerName, isEditingName]);
 
   // Sync room data when roomId is set
   useEffect(() => {
@@ -107,6 +138,13 @@ export default function App() {
     setPlayerName(trimmed);
     localStorage.setItem('dots_boxes_player_name', trimmed);
     setIsEditingName(false);
+
+    if (pendingInviteRoom && !autoJoinAttemptedRef.current) {
+      autoJoinAttemptedRef.current = true;
+      setJoinCode(pendingInviteRoom);
+      setView('join');
+      void joinRoomByCode(pendingInviteRoom, trimmed);
+    }
   };
 
   // Generate random 5-character code
@@ -135,7 +173,10 @@ export default function App() {
       scores: { [p1]: 0, [p2]: 0 },
       lines: {},
       boxes: {},
-      winner: null
+      winner: null,
+      hostUndosLeft: 10,
+      guestUndosLeft: 10,
+      moveHistory: []
     };
     setDemoData(initialDemo);
     setView('demo');
@@ -164,6 +205,9 @@ export default function App() {
       lines: {},
       boxes: {},
       winner: null,
+      hostUndosLeft: 10,
+      guestUndosLeft: 10,
+      moveHistory: [],
       lastUpdated: serverTimestamp()
     };
 
@@ -177,16 +221,12 @@ export default function App() {
     }
   };
 
-  // Join Room handler
-  const handleJoinRoom = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!playerName) {
-      setIsEditingName(true);
-      return;
-    }
-    const code = joinCode.trim().toUpperCase();
+  // Shared Join Room helper (used by form submit and ?room= auto-join)
+  const joinRoomByCode = async (rawCode: string, activeName: string) => {
+    const code = rawCode.trim().toUpperCase();
     if (code.length !== 5) {
       setErrorMessage('Please enter a valid 5-character room code.');
+      setPendingInviteRoom('');
       return;
     }
 
@@ -196,26 +236,31 @@ export default function App() {
 
       if (!docSnap.exists()) {
         setErrorMessage('Room not found. Check the code and try again.');
+        setPendingInviteRoom('');
         return;
       }
 
       const data = docSnap.data() as RoomData;
       if (data.status !== 'waiting') {
         setErrorMessage('This game has already started or finished.');
+        setPendingInviteRoom('');
         return;
       }
 
-      if (data.hostName === playerName) {
+      if (data.hostName === activeName) {
         setErrorMessage('You are already the host of this room.');
         setRoomId(code);
+        setPendingInviteRoom('');
+        if (window.location.search.includes('room=')) {
+          window.history.replaceState({}, '', window.location.pathname);
+        }
         return;
       }
 
-      const guestColor = data.hostColor === 'blue' ? 'pink' : 'blue';
-      const updatedScores = { ...data.scores, [playerName]: 0 };
+      const updatedScores = { ...data.scores, [activeName]: 0 };
 
       await updateDoc(roomRef, {
-        guestName: playerName,
+        guestName: activeName,
         status: 'playing',
         scores: updatedScores,
         lastUpdated: serverTimestamp()
@@ -223,10 +268,38 @@ export default function App() {
 
       setRoomId(code);
       setErrorMessage('');
+      setPendingInviteRoom('');
+      if (window.location.search.includes('room=')) {
+        window.history.replaceState({}, '', window.location.pathname);
+      }
     } catch (err: any) {
       console.error('Error joining room:', err);
       setErrorMessage('Failed to join room. Please try again.');
+      setPendingInviteRoom('');
     }
+  };
+
+  // Join Room handler
+  const handleJoinRoom = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!playerName) {
+      setIsEditingName(true);
+      return;
+    }
+    await joinRoomByCode(joinCode, playerName);
+  };
+
+  // Share on WhatsApp
+  const handleShareWhatsApp = () => {
+    if (!roomData) return;
+    const roomCode = roomData.roomId;
+    const inviteUrl = `https://game-pi-steel-48.vercel.app/?room=${roomCode}`;
+    window.open(
+      `https://api.whatsapp.com/send?text=${encodeURIComponent(
+        `Let's play Dots & Boxes! Room Code: ${roomCode}\n${inviteUrl}`
+      )}`,
+      '_blank'
+    );
   };
 
   // Copy room code
@@ -259,6 +332,13 @@ export default function App() {
     if (!isMyTurn()) return;
     if (roomData.lines[lineKey]) return; // already drawn
 
+    const prevTurn = roomData.currentTurn;
+    const prevHostScore = roomData.scores[roomData.hostName] || 0;
+    const prevGuestScore = roomData.scores[roomData.guestName] || 0;
+    const [lineType, rStr, cStr] = lineKey.split('_');
+    const lineR = Number(rStr);
+    const lineC = Number(cStr);
+
     const myColor = getMyColor();
     const newLines = {
       ...roomData.lines,
@@ -270,7 +350,7 @@ export default function App() {
     const boxesCount = n - 1;
     const newBoxes = { ...roomData.boxes };
     const newScores = { ...roomData.scores };
-    let newBoxesCompleted = 0;
+    const closedBoxes: Array<{ r: number; c: number }> = [];
 
     for (let r = 0; r < boxesCount; r++) {
       for (let c = 0; c < boxesCount; c++) {
@@ -287,12 +367,13 @@ export default function App() {
               color: myColor,
               initial: playerName.trim().charAt(0).toUpperCase() || 'P'
             };
-            newBoxesCompleted++;
+            closedBoxes.push({ r, c });
           }
         }
       }
     }
 
+    const newBoxesCompleted = closedBoxes.length;
     if (newBoxesCompleted > 0) {
       newScores[playerName] = (newScores[playerName] || 0) + newBoxesCompleted;
     }
@@ -322,6 +403,19 @@ export default function App() {
     const nextTurn =
       newStatus !== 'finished' && newBoxesCompleted > 0 ? playerName : opponentName;
 
+    const nextMoveHistory: MoveHistoryEntry[] = [
+      ...(roomData.moveHistory || []),
+      {
+        lineType: lineType as 'h' | 'v',
+        r: lineR,
+        c: lineC,
+        closedBoxes,
+        prevTurn,
+        prevHostScore,
+        prevGuestScore
+      }
+    ];
+
     setIsUpdatingMove(true);
     try {
       const roomRef = doc(db, 'rooms', roomId);
@@ -332,6 +426,7 @@ export default function App() {
         currentTurn: nextTurn,
         status: newStatus,
         winner: newWinner,
+        moveHistory: nextMoveHistory,
         lastUpdated: serverTimestamp()
       });
     } catch (err) {
@@ -341,10 +436,71 @@ export default function App() {
     }
   };
 
+  // Undo / Back Turn handler (live room)
+  const handleUndo = async () => {
+    if (!roomData || !roomId || isUpdatingMove) return;
+    if (roomData.status !== 'playing') return;
+    if (!isMyTurn()) return;
+
+    const history = roomData.moveHistory || [];
+    if (history.length === 0) return;
+
+    const isHost = roomData.hostName === playerName;
+    const hostUndosLeft = roomData.hostUndosLeft ?? 10;
+    const guestUndosLeft = roomData.guestUndosLeft ?? 10;
+    const myUndosLeft = isHost ? hostUndosLeft : guestUndosLeft;
+    if (myUndosLeft <= 0) return;
+
+    const lastMove = history[history.length - 1];
+    const nextMoveHistory = history.slice(0, -1);
+
+    const newLines = { ...roomData.lines };
+    delete newLines[`${lastMove.lineType}_${lastMove.r}_${lastMove.c}`];
+
+    const newBoxes = { ...roomData.boxes };
+    for (const box of lastMove.closedBoxes) {
+      delete newBoxes[`${box.r}_${box.c}`];
+    }
+
+    const restoredScores: Record<string, number> = {
+      ...roomData.scores,
+      [roomData.hostName]: lastMove.prevHostScore
+    };
+    if (roomData.guestName) {
+      restoredScores[roomData.guestName] = lastMove.prevGuestScore;
+    }
+
+    setIsUpdatingMove(true);
+    try {
+      const roomRef = doc(db, 'rooms', roomId);
+      await updateDoc(roomRef, {
+        moveHistory: nextMoveHistory,
+        lines: newLines,
+        boxes: newBoxes,
+        currentTurn: lastMove.prevTurn,
+        scores: restoredScores,
+        hostUndosLeft: isHost ? hostUndosLeft - 1 : hostUndosLeft,
+        guestUndosLeft: isHost ? guestUndosLeft : guestUndosLeft - 1,
+        lastUpdated: serverTimestamp()
+      });
+    } catch (err) {
+      console.error('Error undoing move:', err);
+    } finally {
+      setIsUpdatingMove(false);
+    }
+  };
+
   // Handle line click in Demo mode (local state, allows playing both sides)
   const handleDemoLineClick = (lineKey: string) => {
     if (!demoData || demoData.status !== 'playing') return;
     if (demoData.lines[lineKey]) return;
+
+    const prevTurn = demoData.currentTurn;
+    const prevHostScore = demoData.scores[demoData.hostName] || 0;
+    const prevGuestScore = demoData.scores[demoData.guestName] || 0;
+    const [lineType, rStr, cStr] = lineKey.split('_');
+    const lineR = Number(rStr);
+    const lineC = Number(cStr);
 
     const currentTurnPlayer = demoData.currentTurn;
     const isHostTurn = currentTurnPlayer === demoData.hostName;
@@ -360,7 +516,7 @@ export default function App() {
     const boxesCount = n - 1;
     const newBoxes = { ...demoData.boxes };
     const newScores = { ...demoData.scores };
-    let newBoxesCompleted = 0;
+    const closedBoxes: Array<{ r: number; c: number }> = [];
 
     for (let r = 0; r < boxesCount; r++) {
       for (let c = 0; c < boxesCount; c++) {
@@ -377,12 +533,13 @@ export default function App() {
               color: currentColor,
               initial: currentTurnPlayer.trim().charAt(0).toUpperCase() || 'P'
             };
-            newBoxesCompleted++;
+            closedBoxes.push({ r, c });
           }
         }
       }
     }
 
+    const newBoxesCompleted = closedBoxes.length;
     if (newBoxesCompleted > 0) {
       newScores[currentTurnPlayer] = (newScores[currentTurnPlayer] || 0) + newBoxesCompleted;
     }
@@ -411,6 +568,19 @@ export default function App() {
     const nextTurn =
       newStatus !== 'finished' && newBoxesCompleted > 0 ? currentTurnPlayer : opponentName;
 
+    const nextMoveHistory: MoveHistoryEntry[] = [
+      ...(demoData.moveHistory || []),
+      {
+        lineType: lineType as 'h' | 'v',
+        r: lineR,
+        c: lineC,
+        closedBoxes,
+        prevTurn,
+        prevHostScore,
+        prevGuestScore
+      }
+    ];
+
     setDemoData({
       ...demoData,
       lines: newLines,
@@ -418,7 +588,46 @@ export default function App() {
       scores: newScores,
       currentTurn: nextTurn,
       status: newStatus,
-      winner: newWinner
+      winner: newWinner,
+      moveHistory: nextMoveHistory
+    });
+  };
+
+  // Undo / Back Turn handler (Demo mode)
+  const handleDemoUndo = () => {
+    if (!demoData || demoData.status !== 'playing') return;
+    const history = demoData.moveHistory || [];
+    if (history.length === 0) return;
+
+    const isHostTurn = demoData.currentTurn === demoData.hostName;
+    const hostUndosLeft = demoData.hostUndosLeft ?? 10;
+    const guestUndosLeft = demoData.guestUndosLeft ?? 10;
+    const currentUndosLeft = isHostTurn ? hostUndosLeft : guestUndosLeft;
+    if (currentUndosLeft <= 0) return;
+
+    const lastMove = history[history.length - 1];
+    const nextMoveHistory = history.slice(0, -1);
+
+    const newLines = { ...demoData.lines };
+    delete newLines[`${lastMove.lineType}_${lastMove.r}_${lastMove.c}`];
+
+    const newBoxes = { ...demoData.boxes };
+    for (const box of lastMove.closedBoxes) {
+      delete newBoxes[`${box.r}_${box.c}`];
+    }
+
+    setDemoData({
+      ...demoData,
+      lines: newLines,
+      boxes: newBoxes,
+      scores: {
+        [demoData.hostName]: lastMove.prevHostScore,
+        [demoData.guestName]: lastMove.prevGuestScore
+      },
+      currentTurn: lastMove.prevTurn,
+      hostUndosLeft: isHostTurn ? hostUndosLeft - 1 : hostUndosLeft,
+      guestUndosLeft: isHostTurn ? guestUndosLeft : guestUndosLeft - 1,
+      moveHistory: nextMoveHistory
     });
   };
 
@@ -438,6 +647,9 @@ export default function App() {
         lines: {},
         boxes: {},
         winner: null,
+        hostUndosLeft: 10,
+        guestUndosLeft: 10,
+        moveHistory: [],
         lastUpdated: serverTimestamp()
       });
     } catch (err) {
@@ -458,7 +670,10 @@ export default function App() {
       scores: resetScores,
       lines: {},
       boxes: {},
-      winner: null
+      winner: null,
+      hostUndosLeft: 10,
+      guestUndosLeft: 10,
+      moveHistory: []
     });
   };
 
@@ -588,21 +803,61 @@ export default function App() {
           )}
 
           {isActiveBoardView && (
-            <div className="flex items-center gap-1 bg-slate-800/80 border border-slate-700/60 px-2 py-0.5 rounded-full text-[11px]">
-              <strong className="text-slate-200 font-semibold max-w-[80px] sm:max-w-[120px] truncate">
-                {playerName}
-              </strong>
-              <button
-                onClick={() => {
-                  setTempName(playerName);
-                  setIsEditingName(true);
-                }}
-                className="text-slate-400 hover:text-white p-0.5 rounded transition"
-                title="Change Name"
-              >
-                <Edit2 className="w-3 h-3" />
-              </button>
-            </div>
+            <>
+              {(() => {
+                const isDemo = view === 'demo' && demoData !== null;
+                const activeGame = isDemo ? demoData : roomData;
+                if (!activeGame) return null;
+
+                const myUndosLeft = isDemo
+                  ? activeGame.currentTurn === activeGame.hostName
+                    ? activeGame.hostUndosLeft ?? 10
+                    : activeGame.guestUndosLeft ?? 10
+                  : activeGame.hostName === playerName
+                  ? activeGame.hostUndosLeft ?? 10
+                  : activeGame.guestUndosLeft ?? 10;
+
+                const canUndo = isDemo
+                  ? activeGame.status === 'playing' &&
+                    (activeGame.moveHistory?.length || 0) > 0 &&
+                    myUndosLeft > 0
+                  : isMyTurn() &&
+                    (activeGame.moveHistory?.length || 0) > 0 &&
+                    myUndosLeft > 0 &&
+                    !isUpdatingMove;
+
+                return (
+                  <button
+                    onClick={isDemo ? handleDemoUndo : handleUndo}
+                    disabled={!canUndo}
+                    className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-semibold transition ${
+                      canUndo
+                        ? 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-white cursor-pointer'
+                        : 'bg-slate-900/60 border-slate-800 text-slate-500 cursor-not-allowed opacity-60'
+                    }`}
+                    title="Undo last move"
+                  >
+                    <Undo2 className="w-3 h-3" />
+                    <span>Undo ({myUndosLeft})</span>
+                  </button>
+                );
+              })()}
+              <div className="flex items-center gap-1 bg-slate-800/80 border border-slate-700/60 px-2 py-0.5 rounded-full text-[11px]">
+                <strong className="text-slate-200 font-semibold max-w-[70px] sm:max-w-[120px] truncate">
+                  {playerName}
+                </strong>
+                <button
+                  onClick={() => {
+                    setTempName(playerName);
+                    setIsEditingName(true);
+                  }}
+                  className="text-slate-400 hover:text-white p-0.5 rounded transition"
+                  title="Change Name"
+                >
+                  <Edit2 className="w-3 h-3" />
+                </button>
+              </div>
+            </>
           )}
 
           {(roomId || view === 'demo') && (
@@ -994,14 +1249,32 @@ export default function App() {
                 </p>
               </div>
 
-              <div className="bg-slate-800/80 border border-slate-700 p-4 rounded-2xl flex items-center justify-between">
-                <span className="text-2xl font-black tracking-widest text-blue-400">{roomData.roomId}</span>
+              <div className="bg-slate-800/80 border border-slate-700 p-4 rounded-2xl space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-2xl font-black tracking-widest text-blue-400">
+                    {roomData.roomId}
+                  </span>
+                  <button
+                    onClick={copyCode}
+                    className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-sm flex items-center gap-2 transition"
+                  >
+                    {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                    <span>{copied ? 'Copied!' : 'Copy'}</span>
+                  </button>
+                </div>
+
                 <button
-                  onClick={copyCode}
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-sm flex items-center gap-2 transition"
+                  onClick={handleShareWhatsApp}
+                  className="w-full py-2.5 px-4 bg-[#25D366] hover:bg-[#20bd5a] text-slate-950 font-bold rounded-xl text-sm flex items-center justify-center gap-2 transition shadow-lg shadow-[#25D366]/20"
                 >
-                  {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                  <span>{copied ? 'Copied!' : 'Copy'}</span>
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="w-4 h-4 fill-current shrink-0"
+                    aria-hidden="true"
+                  >
+                    <path d="M12.031 2c-5.516 0-9.969 4.453-9.969 9.969 0 1.766.469 3.484 1.344 5l-1.406 5.156 5.281-1.375c1.469.797 3.109 1.219 4.75 1.219 5.516 0 9.969-4.453 9.969-9.969S17.547 2 12.031 2zm5.813 14.125c-.25.703-1.438 1.344-2 1.422-.531.078-1.188.109-1.922-.125-.453-.141-1.031-.328-1.766-.656-3.094-1.344-5.109-4.469-5.266-4.672-.156-.203-1.266-1.688-1.266-3.219s.797-2.281 1.078-2.594c.281-.313.609-.391.813-.391.203 0 .406.016.578.016.188.016.438-.078.688.531.25.609.859 2.094.938 2.25.078.156.125.344.031.547-.109.203-.156.328-.313.5-.156.172-.328.391-.469.531-.156.156-.313.328-.141.641.172.313.781 1.297 1.672 2.094 1.156 1.031 2.125 1.344 2.438 1.5.313.156.484.125.672-.078.188-.203.766-.891.969-1.203.203-.313.406-.266.688-.156.281.109 1.797.844 2.109 1 .313.156.516.234.594.359.078.125.078.734-.172 1.438z" />
+                  </svg>
+                  <span>Share on WhatsApp</span>
                 </button>
               </div>
 
