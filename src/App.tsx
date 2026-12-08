@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { db, testConnection } from './firebase';
 import {
   collection,
@@ -521,46 +521,99 @@ export default function App() {
     );
   }
 
+  const isActiveBoardView =
+    view === 'demo' ||
+    (view === 'game' &&
+      roomData !== null &&
+      (roomData.status === 'playing' || roomData.status === 'finished'));
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-indigo-950 to-purple-950 text-white flex flex-col font-sans select-none">
+    <div
+      className={`${
+        isActiveBoardView ? 'h-[100dvh] overflow-hidden' : 'min-h-[100dvh]'
+      } bg-gradient-to-br from-slate-900 via-indigo-950 to-purple-950 text-white flex flex-col font-sans select-none`}
+    >
       {/* Header */}
-      <header className="border-b border-slate-800 bg-slate-900/60 backdrop-blur-md px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-pink-500 flex items-center justify-center shadow-lg shadow-indigo-500/20 font-black text-xl">
+      <header
+        className={`shrink-0 border-b border-slate-800/80 bg-slate-900/70 backdrop-blur-md flex items-center justify-between ${
+          isActiveBoardView ? 'px-3 py-1.5' : 'px-4 sm:px-6 py-3.5'
+        }`}
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <div
+            className={`${
+              isActiveBoardView ? 'w-7 h-7 rounded-lg text-sm' : 'w-9 h-9 rounded-xl text-lg'
+            } bg-gradient-to-br from-blue-500 to-pink-500 flex items-center justify-center shadow-lg shadow-indigo-500/20 font-black shrink-0`}
+          >
             D
           </div>
-          <div>
-            <h1 className="font-black text-lg tracking-tight bg-gradient-to-r from-blue-400 to-pink-400 bg-clip-text text-transparent">
+          <div className="min-w-0">
+            <h1
+              className={`font-black tracking-tight bg-gradient-to-r from-blue-400 to-pink-400 bg-clip-text text-transparent truncate ${
+                isActiveBoardView ? 'text-sm' : 'text-base sm:text-lg'
+              }`}
+            >
               Dots & Boxes Live
             </h1>
-            <p className="text-xs text-slate-400">Real-time multiplayer</p>
+            {!isActiveBoardView && (
+              <p className="text-[11px] text-slate-400 leading-tight">Real-time multiplayer</p>
+            )}
           </div>
+          {view === 'demo' && (
+            <span className="ml-1 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded bg-slate-800 border border-slate-700 text-slate-300 shrink-0">
+              Demo
+            </span>
+          )}
         </div>
 
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2 bg-slate-800/80 border border-slate-700/60 px-3 py-1.5 rounded-full text-sm">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
-            <span className="text-slate-300">Playing as:</span>
-            <strong className="text-white font-semibold">{playerName}</strong>
-            <button
-              onClick={() => {
-                setTempName(playerName);
-                setIsEditingName(true);
-              }}
-              className="ml-1 text-slate-400 hover:text-white p-1 rounded transition"
-              title="Change Name"
-            >
-              <Edit2 className="w-3.5 h-3.5" />
-            </button>
-          </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {!isActiveBoardView && (
+            <div className="flex items-center gap-1.5 bg-slate-800/80 border border-slate-700/60 px-2.5 py-1 rounded-full text-xs sm:text-sm">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+              <span className="text-slate-300 hidden sm:inline">Playing as:</span>
+              <strong className="text-white font-semibold max-w-[100px] sm:max-w-[140px] truncate">
+                {playerName}
+              </strong>
+              <button
+                onClick={() => {
+                  setTempName(playerName);
+                  setIsEditingName(true);
+                }}
+                className="text-slate-400 hover:text-white p-0.5 rounded transition"
+                title="Change Name"
+              >
+                <Edit2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {isActiveBoardView && (
+            <div className="flex items-center gap-1 bg-slate-800/80 border border-slate-700/60 px-2 py-0.5 rounded-full text-[11px]">
+              <strong className="text-slate-200 font-semibold max-w-[80px] sm:max-w-[120px] truncate">
+                {playerName}
+              </strong>
+              <button
+                onClick={() => {
+                  setTempName(playerName);
+                  setIsEditingName(true);
+                }}
+                className="text-slate-400 hover:text-white p-0.5 rounded transition"
+                title="Change Name"
+              >
+                <Edit2 className="w-3 h-3" />
+              </button>
+            </div>
+          )}
 
           {(roomId || view === 'demo') && (
             <button
               onClick={handleLeaveRoom}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-400 text-sm font-medium rounded-xl transition"
+              className={`flex items-center gap-1 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-400 font-medium rounded-lg transition ${
+                isActiveBoardView ? 'px-2 py-1 text-[11px]' : 'px-3 py-1.5 text-sm rounded-xl'
+              }`}
             >
-              <LogOut className="w-4 h-4" />
-              <span>Leave Room</span>
+              <LogOut className={isActiveBoardView ? 'w-3.5 h-3.5' : 'w-4 h-4'} />
+              <span className={isActiveBoardView ? 'hidden sm:inline' : ''}>Leave Room</span>
             </button>
           )}
         </div>
@@ -777,150 +830,157 @@ export default function App() {
 
       {/* Demo Mode View */}
       {view === 'demo' && demoData && (
-        <main className="flex-1 flex flex-col items-center justify-center p-4 max-w-5xl mx-auto w-full">
-          <div className="w-full flex flex-col items-center space-y-6">
-            {/* Demo Header Notice */}
-            <div className="bg-purple-500/10 border border-purple-500/30 px-4 py-2 rounded-xl text-purple-300 text-xs font-medium flex items-center gap-2">
-              <Sparkles className="w-4 h-4" />
-              <span>Demo Mode Active: You can play both Player 1 and Player 2 locally to test mechanics!</span>
-            </div>
-
-            {/* Scoreboard & Turn indicator */}
-            <div className="w-full max-w-3xl grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
-              {/* Player 1 Card */}
-              <div
-                className={`p-4 rounded-2xl border backdrop-blur-xl flex items-center justify-between transition ${
-                  demoData.currentTurn === demoData.hostName && demoData.status === 'playing'
-                    ? demoData.hostColor === 'blue'
-                      ? 'ring-2 ring-blue-400 shadow-lg shadow-blue-500/20'
-                      : 'ring-2 ring-pink-400 shadow-lg shadow-pink-500/20'
-                    : ''
-                } ${
-                  demoData.hostColor === 'blue'
-                    ? 'bg-blue-950/40 border-blue-500/40 text-blue-200'
-                    : 'bg-pink-950/40 border-pink-500/40 text-pink-200'
+        <main className="flex-1 min-h-0 flex flex-col w-full overflow-hidden">
+          {/* Ultra-Compact Top Pill Tabs Row */}
+          <div className="shrink-0 w-full max-w-4xl mx-auto px-2 pt-1.5 pb-1 grid grid-cols-3 gap-1.5 items-center">
+            {/* Player 1 Pill */}
+            <div
+              className={`px-2.5 py-1 rounded-full border flex items-center justify-between gap-1.5 min-w-0 transition ${
+                demoData.currentTurn === demoData.hostName && demoData.status === 'playing'
+                  ? demoData.hostColor === 'blue'
+                    ? 'ring-2 ring-blue-400 shadow-sm shadow-blue-500/30'
+                    : 'ring-2 ring-pink-400 shadow-sm shadow-pink-500/30'
+                  : 'opacity-80'
+              } ${
+                demoData.hostColor === 'blue'
+                  ? 'bg-blue-950/60 border-blue-500/50 text-blue-200'
+                  : 'bg-pink-950/60 border-pink-500/50 text-pink-200'
+              }`}
+            >
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span
+                  className={`w-2 h-2 rounded-full shrink-0 ${
+                    demoData.hostColor === 'blue' ? 'bg-blue-500' : 'bg-pink-500'
+                  }`}
+                />
+                <span className="text-[11px] sm:text-xs font-bold text-white truncate">
+                  {demoData.hostName}
+                </span>
+              </div>
+              <span
+                className={`text-xs sm:text-sm font-black shrink-0 ${
+                  demoData.hostColor === 'blue' ? 'text-blue-300' : 'text-pink-300'
                 }`}
               >
-                <div className="flex items-center gap-3">
-                  <div
-                    className={`w-4 h-4 rounded-full ${
-                      demoData.hostColor === 'blue' ? 'bg-blue-500' : 'bg-pink-500'
-                    }`}
-                  ></div>
-                  <div>
-                    <div className="font-bold text-white text-sm truncate max-w-[120px]">
-                      {demoData.hostName}
-                    </div>
-                    <div className="text-xs opacity-75 uppercase font-semibold">Player 1</div>
-                  </div>
-                </div>
-                <div className="text-3xl font-black">
-                  {demoData.scores[demoData.hostName] || 0}
-                </div>
-              </div>
+                {demoData.scores[demoData.hostName] || 0}
+              </span>
+            </div>
 
-              {/* Status / Turn center card */}
-              <div className="text-center bg-slate-900/80 border border-slate-800 p-4 rounded-2xl shadow-xl">
-                {demoData.status === 'playing' ? (
-                  <div>
-                    <div className="text-xs uppercase tracking-wider text-slate-400 mb-1">Current Turn</div>
-                    <div
-                      className={`text-base font-black ${
-                        (demoData.currentTurn === demoData.hostName ? demoData.hostColor : demoData.guestColor) === 'blue'
-                          ? 'text-blue-400'
-                          : 'text-pink-400'
-                      }`}
-                    >
-                      {demoData.currentTurn}'s Turn
-                    </div>
-                  </div>
-                ) : (
-                  <div>
-                    <div className="text-xs uppercase tracking-wider text-amber-400 font-bold mb-1 flex items-center justify-center gap-1">
-                      <Trophy className="w-3.5 h-3.5" />
-                      <span>Demo Finished</span>
-                    </div>
-                    <div className="text-base font-black text-white">
-                      {demoData.winner === 'Tie' ? "It's a Tie!" : `${demoData.winner} Wins!`}
-                    </div>
-                  </div>
-                )}
-              </div>
+            {/* Center Turn / Winner Pill */}
+            <div className="px-2 py-1 rounded-full bg-slate-900/90 border border-slate-700/70 flex items-center justify-center min-w-0">
+              {demoData.status === 'playing' ? (
+                <span
+                  className={`text-[11px] sm:text-xs font-extrabold truncate ${
+                    (demoData.currentTurn === demoData.hostName
+                      ? demoData.hostColor
+                      : demoData.guestColor) === 'blue'
+                      ? 'text-blue-400'
+                      : 'text-pink-400'
+                  }`}
+                >
+                  {demoData.currentTurn}&apos;s Turn
+                </span>
+              ) : (
+                <span className="text-[11px] sm:text-xs font-black text-amber-300 flex items-center gap-1 truncate">
+                  <Trophy className="w-3 h-3 shrink-0" />
+                  <span className="truncate">
+                    {demoData.winner === 'Tie' ? 'Tie!' : `${demoData.winner} Wins!`}
+                  </span>
+                </span>
+              )}
+            </div>
 
-              {/* Player 2 Card */}
-              <div
-                className={`p-4 rounded-2xl border backdrop-blur-xl flex items-center justify-between transition ${
-                  demoData.currentTurn === demoData.guestName && demoData.status === 'playing'
-                    ? demoData.guestColor === 'blue'
-                      ? 'ring-2 ring-blue-400 shadow-lg shadow-blue-500/20'
-                      : 'ring-2 ring-pink-400 shadow-lg shadow-pink-500/20'
-                    : ''
-                } ${
-                  demoData.guestColor === 'blue'
-                    ? 'bg-blue-950/40 border-blue-500/40 text-blue-200'
-                    : 'bg-pink-950/40 border-pink-500/40 text-pink-200'
+            {/* Player 2 Pill */}
+            <div
+              className={`px-2.5 py-1 rounded-full border flex items-center justify-between gap-1.5 min-w-0 transition ${
+                demoData.currentTurn === demoData.guestName && demoData.status === 'playing'
+                  ? demoData.guestColor === 'blue'
+                    ? 'ring-2 ring-blue-400 shadow-sm shadow-blue-500/30'
+                    : 'ring-2 ring-pink-400 shadow-sm shadow-pink-500/30'
+                  : 'opacity-80'
+              } ${
+                demoData.guestColor === 'blue'
+                  ? 'bg-blue-950/60 border-blue-500/50 text-blue-200'
+                  : 'bg-pink-950/60 border-pink-500/50 text-pink-200'
+              }`}
+            >
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span
+                  className={`w-2 h-2 rounded-full shrink-0 ${
+                    demoData.guestColor === 'blue' ? 'bg-blue-500' : 'bg-pink-500'
+                  }`}
+                />
+                <span className="text-[11px] sm:text-xs font-bold text-white truncate">
+                  {demoData.guestName}
+                </span>
+              </div>
+              <span
+                className={`text-xs sm:text-sm font-black shrink-0 ${
+                  demoData.guestColor === 'blue' ? 'text-blue-300' : 'text-pink-300'
                 }`}
               >
-                <div className="flex items-center gap-3">
-                  <div
-                    className={`w-4 h-4 rounded-full ${
-                      demoData.guestColor === 'blue' ? 'bg-blue-500' : 'bg-pink-500'
-                    }`}
-                  ></div>
-                  <div>
-                    <div className="font-bold text-white text-sm truncate max-w-[120px]">
-                      {demoData.guestName}
-                    </div>
-                    <div className="text-xs opacity-75 uppercase font-semibold">Player 2</div>
-                  </div>
-                </div>
-                <div className="text-3xl font-black">
-                  {demoData.scores[demoData.guestName] || 0}
-                </div>
+                {demoData.scores[demoData.guestName] || 0}
+              </span>
+            </div>
+          </div>
+
+          {/* Full-Screen Expanding Board Container */}
+          <div className="flex-1 min-h-0 w-full flex items-center justify-center p-1 sm:p-2">
+            <DotsAndBoxesBoard
+              gridSize={demoData.gridSize}
+              lines={demoData.lines}
+              boxes={demoData.boxes}
+              onLineClick={handleDemoLineClick}
+              isMyTurn={demoData.status === 'playing'}
+              activeColor={
+                demoData.currentTurn === demoData.hostName
+                  ? demoData.hostColor
+                  : demoData.guestColor
+              }
+            />
+          </div>
+
+          {/* Compact Finished / Play Again Bar */}
+          {demoData.status === 'finished' && (
+            <div className="shrink-0 w-full bg-slate-900/90 border-t border-slate-800 px-3 py-2 flex flex-wrap items-center justify-center gap-3 backdrop-blur-md">
+              <div className="text-xs sm:text-sm font-bold flex items-center gap-2">
+                <Trophy className="w-4 h-4 text-amber-400" />
+                <span>
+                  {demoData.winner === 'Tie' ? "It's a Tie!" : `${demoData.winner} Wins!`}
+                </span>
+                <span className="text-slate-400 font-medium">
+                  ({demoData.scores[demoData.hostName] || 0} - {demoData.scores[demoData.guestName] || 0})
+                </span>
               </div>
-            </div>
-
-            {/* Game Board Container */}
-            <div className="w-full max-w-xl bg-slate-900/90 border border-slate-800 p-3 sm:p-6 rounded-3xl shadow-2xl backdrop-blur-xl">
-              <DotsAndBoxesBoard
-                gridSize={demoData.gridSize}
-                lines={demoData.lines}
-                boxes={demoData.boxes}
-                onLineClick={handleDemoLineClick}
-                isMyTurn={demoData.status === 'playing'}
-                activeColor={
-                  demoData.currentTurn === demoData.hostName
-                    ? demoData.hostColor
-                    : demoData.guestColor
-                }
-              />
-            </div>
-
-            {/* Finished / Restart Demo Action */}
-            {demoData.status === 'finished' && (
-              <div className="flex gap-4">
+              <div className="flex items-center gap-2">
                 <button
                   onClick={handleRestartDemo}
-                  className="px-6 py-3 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 text-white font-bold rounded-xl shadow-lg shadow-purple-600/30 transition flex items-center gap-2"
+                  className="px-3.5 py-1.5 bg-gradient-to-r from-blue-600 to-pink-600 hover:from-blue-500 hover:to-pink-500 text-white text-xs sm:text-sm font-bold rounded-full shadow-lg transition flex items-center gap-1.5"
                 >
-                  <RotateCcw className="w-5 h-5" />
-                  <span>Play Again (Demo)</span>
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Play Again</span>
                 </button>
                 <button
                   onClick={() => setView('lobby')}
-                  className="px-6 py-3 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl transition"
+                  className="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-white text-xs sm:text-sm font-bold rounded-full transition"
                 >
-                  Back to Lobby
+                  Lobby
                 </button>
               </div>
-            )}
-          </div>
+            </div>
+          )}
         </main>
       )}
 
       {/* Game View (Live Room) */}
       {view === 'game' && roomData && (
-        <main className="flex-1 flex flex-col items-center justify-center p-4 max-w-5xl mx-auto w-full">
+        <main
+          className={`flex-1 min-h-0 flex flex-col w-full ${
+            roomData.status === 'waiting'
+              ? 'items-center justify-center p-4 max-w-5xl mx-auto'
+              : 'overflow-hidden'
+          }`}
+        >
           {/* Waiting for guest state */}
           {roomData.status === 'waiting' && (
             <div className="bg-slate-900/90 border border-slate-800 p-8 rounded-3xl shadow-2xl text-center max-w-md w-full space-y-6 backdrop-blur-xl">
@@ -956,121 +1016,107 @@ export default function App() {
 
           {/* Playing / Finished game state */}
           {(roomData.status === 'playing' || roomData.status === 'finished') && (
-            <div className="w-full flex flex-col items-center space-y-6">
-              {/* Scoreboard & Turn indicator */}
-              <div className="w-full max-w-3xl grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
-                {/* Host Card */}
+            <div className="flex-1 min-h-0 w-full flex flex-col overflow-hidden">
+              {/* Ultra-Compact Top Pill Tabs Row */}
+              <div className="shrink-0 w-full max-w-4xl mx-auto px-2 pt-1.5 pb-1 grid grid-cols-3 gap-1.5 items-center">
+                {/* Host Pill */}
                 <div
-                  className={`p-4 rounded-2xl border backdrop-blur-xl flex items-center justify-between transition ${
+                  className={`px-2.5 py-1 rounded-full border flex items-center justify-between gap-1.5 min-w-0 transition ${
                     roomData.currentTurn === roomData.hostName && roomData.status === 'playing'
                       ? roomData.hostColor === 'blue'
-                        ? 'ring-2 ring-blue-400 shadow-lg shadow-blue-500/20'
-                        : 'ring-2 ring-pink-400 shadow-lg shadow-pink-500/20'
-                      : ''
+                        ? 'ring-2 ring-blue-400 shadow-sm shadow-blue-500/30'
+                        : 'ring-2 ring-pink-400 shadow-sm shadow-pink-500/30'
+                      : 'opacity-80'
                   } ${
                     roomData.hostColor === 'blue'
-                      ? 'bg-blue-950/40 border-blue-500/40 text-blue-200'
-                      : 'bg-pink-950/40 border-pink-500/40 text-pink-200'
+                      ? 'bg-blue-950/60 border-blue-500/50 text-blue-200'
+                      : 'bg-pink-950/60 border-pink-500/50 text-pink-200'
                   }`}
                 >
-                  <div className="flex items-center gap-3">
-                    <div
-                      className={`w-4 h-4 rounded-full ${
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${
                         roomData.hostColor === 'blue' ? 'bg-blue-500' : 'bg-pink-500'
                       }`}
-                    ></div>
-                    <div>
-                      <div className="font-bold text-white text-sm truncate max-w-[120px]">
-                        {roomData.hostName} {roomData.hostName === playerName && '(You)'}
-                      </div>
-                      <div className="text-xs opacity-75 uppercase font-semibold">Host</div>
-                    </div>
+                    />
+                    <span className="text-[11px] sm:text-xs font-bold text-white truncate">
+                      {roomData.hostName}
+                    </span>
                   </div>
-                  <div className="text-3xl font-black">
+                  <span
+                    className={`text-xs sm:text-sm font-black shrink-0 ${
+                      roomData.hostColor === 'blue' ? 'text-blue-300' : 'text-pink-300'
+                    }`}
+                  >
                     {roomData.scores[roomData.hostName] || 0}
-                  </div>
+                  </span>
                 </div>
 
-                {/* Status / Turn center card */}
-                <div className="text-center bg-slate-900/80 border border-slate-800 p-4 rounded-2xl shadow-xl">
+                {/* Center Turn / Winner Pill */}
+                <div className="px-2 py-1 rounded-full bg-slate-900/90 border border-slate-700/70 flex items-center justify-center min-w-0">
                   {roomData.status === 'playing' ? (
                     (() => {
                       const activeTurnColor =
                         roomData.currentTurn === roomData.hostName
                           ? roomData.hostColor
                           : roomData.guestColor;
+                      const mine = roomData.currentTurn === playerName;
                       return (
-                        <div>
-                          <div className="text-xs uppercase tracking-wider text-slate-400 mb-1">Current Turn</div>
-                          <div
-                            className={`text-base font-black flex items-center justify-center gap-2 ${
-                              activeTurnColor === 'blue' ? 'text-blue-400' : 'text-pink-400'
-                            }`}
-                          >
-                            <span>{roomData.currentTurn}</span>
-                            {roomData.currentTurn === playerName && (
-                              <span
-                                className={`text-xs px-2 py-0.5 rounded-full font-semibold ${
-                                  activeTurnColor === 'blue'
-                                    ? 'bg-blue-500/20 text-blue-300'
-                                    : 'bg-pink-500/20 text-pink-300'
-                                }`}
-                              >
-                                Your Turn
-                              </span>
-                            )}
-                          </div>
-                        </div>
+                        <span
+                          className={`text-[11px] sm:text-xs font-extrabold truncate ${
+                            activeTurnColor === 'blue' ? 'text-blue-400' : 'text-pink-400'
+                          }`}
+                        >
+                          {mine ? 'Your Turn' : `${roomData.currentTurn}'s Turn`}
+                        </span>
                       );
                     })()
                   ) : (
-                    <div>
-                      <div className="text-xs uppercase tracking-wider text-amber-400 font-bold mb-1 flex items-center justify-center gap-1">
-                        <Trophy className="w-3.5 h-3.5" />
-                        <span>Match Finished</span>
-                      </div>
-                      <div className="text-base font-black text-white">
-                        {roomData.winner === 'Tie' ? "It's a Tie!" : `${roomData.winner} Wins!`}
-                      </div>
-                    </div>
+                    <span className="text-[11px] sm:text-xs font-black text-amber-300 flex items-center gap-1 truncate">
+                      <Trophy className="w-3 h-3 shrink-0" />
+                      <span className="truncate">
+                        {roomData.winner === 'Tie' ? 'Tie!' : `${roomData.winner} Wins!`}
+                      </span>
+                    </span>
                   )}
                 </div>
 
-                {/* Guest Card */}
+                {/* Guest Pill */}
                 <div
-                  className={`p-4 rounded-2xl border backdrop-blur-xl flex items-center justify-between transition ${
+                  className={`px-2.5 py-1 rounded-full border flex items-center justify-between gap-1.5 min-w-0 transition ${
                     roomData.currentTurn === roomData.guestName && roomData.status === 'playing'
                       ? roomData.guestColor === 'blue'
-                        ? 'ring-2 ring-blue-400 shadow-lg shadow-blue-500/20'
-                        : 'ring-2 ring-pink-400 shadow-lg shadow-pink-500/20'
-                      : ''
+                        ? 'ring-2 ring-blue-400 shadow-sm shadow-blue-500/30'
+                        : 'ring-2 ring-pink-400 shadow-sm shadow-pink-500/30'
+                      : 'opacity-80'
                   } ${
                     roomData.guestColor === 'blue'
-                      ? 'bg-blue-950/40 border-blue-500/40 text-blue-200'
-                      : 'bg-pink-950/40 border-pink-500/40 text-pink-200'
+                      ? 'bg-blue-950/60 border-blue-500/50 text-blue-200'
+                      : 'bg-pink-950/60 border-pink-500/50 text-pink-200'
                   }`}
                 >
-                  <div className="flex items-center gap-3">
-                    <div
-                      className={`w-4 h-4 rounded-full ${
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${
                         roomData.guestColor === 'blue' ? 'bg-blue-500' : 'bg-pink-500'
                       }`}
-                    ></div>
-                    <div>
-                      <div className="font-bold text-white text-sm truncate max-w-[120px]">
-                        {roomData.guestName || 'Waiting...'} {roomData.guestName === playerName && '(You)'}
-                      </div>
-                      <div className="text-xs opacity-75 uppercase font-semibold">Guest</div>
-                    </div>
+                    />
+                    <span className="text-[11px] sm:text-xs font-bold text-white truncate">
+                      {roomData.guestName || 'Waiting...'}
+                    </span>
                   </div>
-                  <div className="text-3xl font-black">
+                  <span
+                    className={`text-xs sm:text-sm font-black shrink-0 ${
+                      roomData.guestColor === 'blue' ? 'text-blue-300' : 'text-pink-300'
+                    }`}
+                  >
                     {roomData.guestName ? roomData.scores[roomData.guestName] || 0 : 0}
-                  </div>
+                  </span>
                 </div>
               </div>
 
-              {/* Game Board Container */}
-              <div className="w-full max-w-xl bg-slate-900/90 border border-slate-800 p-3 sm:p-6 rounded-3xl shadow-2xl backdrop-blur-xl">
+              {/* Full-Screen Expanding Board Container */}
+              <div className="flex-1 min-h-0 w-full flex items-center justify-center p-1 sm:p-2">
                 <DotsAndBoxesBoard
                   gridSize={roomData.gridSize}
                   lines={roomData.lines}
@@ -1081,22 +1127,33 @@ export default function App() {
                 />
               </div>
 
-              {/* Finished / Play Again Action */}
+              {/* Compact Finished / Play Again Bar */}
               {roomData.status === 'finished' && (
-                <div className="flex gap-4">
-                  <button
-                    onClick={handlePlayAgain}
-                    className="px-6 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold rounded-xl shadow-lg shadow-blue-600/30 transition flex items-center gap-2"
-                  >
-                    <RotateCcw className="w-5 h-5" />
-                    <span>Play Again</span>
-                  </button>
-                  <button
-                    onClick={handleLeaveRoom}
-                    className="px-6 py-3 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl transition"
-                  >
-                    Back to Lobby
-                  </button>
+                <div className="shrink-0 w-full bg-slate-900/90 border-t border-slate-800 px-3 py-2 flex flex-wrap items-center justify-center gap-3 backdrop-blur-md">
+                  <div className="text-xs sm:text-sm font-bold flex items-center gap-2">
+                    <Trophy className="w-4 h-4 text-amber-400" />
+                    <span>
+                      {roomData.winner === 'Tie' ? "It's a Tie!" : `${roomData.winner} Wins!`}
+                    </span>
+                    <span className="text-slate-400 font-medium">
+                      ({roomData.scores[roomData.hostName] || 0} - {roomData.scores[roomData.guestName] || 0})
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={handlePlayAgain}
+                      className="px-3.5 py-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs sm:text-sm font-bold rounded-full shadow-lg transition flex items-center gap-1.5"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Play Again</span>
+                    </button>
+                    <button
+                      onClick={handleLeaveRoom}
+                      className="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-white text-xs sm:text-sm font-bold rounded-full transition"
+                    >
+                      Lobby
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -1107,7 +1164,7 @@ export default function App() {
   );
 }
 
-// Dots and Boxes Render Component using a single responsive SVG with exact (x, y) coordinates
+// Dots and Boxes Render Component: Single responsive SVG with Dot-to-Dot Drag & Tap-then-Tap connection
 interface BoardProps {
   gridSize: number; // N = 8 or 12 dots
   lines: Record<string, { player: string; color: string }>;
@@ -1131,18 +1188,264 @@ function DotsAndBoxesBoard({
   const padding = 24;
   const boardSize = padding * 2 + (N - 1) * spacing;
 
-  const hoverColor = activeColor === 'blue' ? '#60a5fa' : '#f472b6';
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const [selectedDot, setSelectedDot] = useState<{ r: number; c: number } | null>(null);
+  const [dragPoint, setDragPoint] = useState<{ x: number; y: number } | null>(null);
+
+  const dragOriginRef = useRef<{
+    r: number;
+    c: number;
+    startX: number;
+    startY: number;
+    wasAlreadySelected: boolean;
+    moved: boolean;
+  } | null>(null);
+
+  const activeHex = activeColor === 'blue' ? '#3b82f6' : '#ec4899';
+  const activePreviewHex = activeColor === 'blue' ? '#60a5fa' : '#f472b6';
+  const activeGlowRgba =
+    activeColor === 'blue' ? 'rgba(59, 130, 246, 0.25)' : 'rgba(236, 72, 153, 0.25)';
+
+  // Clear selection/drag whenever turn changes or grid resets
+  useEffect(() => {
+    if (!isMyTurn) {
+      setSelectedDot(null);
+      setDragPoint(null);
+      dragOriginRef.current = null;
+    }
+  }, [isMyTurn, gridSize]);
+
+  // Compute exact SVG viewBox (x, y) coordinates from client pointer coordinates
+  const getSvgCoords = (clientX: number, clientY: number): { x: number; y: number } | null => {
+    const svg = svgRef.current;
+    if (!svg) return null;
+
+    const ctm = svg.getScreenCTM();
+    if (ctm) {
+      const pt = svg.createSVGPoint();
+      pt.x = clientX;
+      pt.y = clientY;
+      const transformed = pt.matrixTransform(ctm.inverse());
+      return { x: transformed.x, y: transformed.y };
+    }
+
+    const rect = svg.getBoundingClientRect();
+    const scale = Math.min(rect.width / boardSize, rect.height / boardSize);
+    const offsetX = (rect.width - boardSize * scale) / 2;
+    const offsetY = (rect.height - boardSize * scale) / 2;
+    return {
+      x: (clientX - rect.left - offsetX) / scale,
+      y: (clientY - rect.top - offsetY) / scale
+    };
+  };
+
+  // Compute line key between two orthogonal adjacent dots
+  const getLineKeyBetween = (r1: number, c1: number, r2: number, c2: number): string | null => {
+    if (Math.abs(r1 - r2) + Math.abs(c1 - c2) !== 1) return null;
+    if (r1 === r2) {
+      return `h_${r1}_${Math.min(c1, c2)}`;
+    }
+    return `v_${Math.min(r1, r2)}_${c1}`;
+  };
+
+  // Get all valid adjacent dots whose connecting line is still unclaimed
+  const getAvailableNeighbors = (r: number, c: number) => {
+    const candidates = [
+      { r: r - 1, c },
+      { r: r + 1, c },
+      { r, c: c - 1 },
+      { r, c: c + 1 }
+    ];
+    return candidates.filter((n) => {
+      if (n.r < 0 || n.r >= N || n.c < 0 || n.c >= N) return false;
+      const key = getLineKeyBetween(r, c, n.r, n.c);
+      return key !== null && !lines[key];
+    });
+  };
+
+  const commitConnection = (r1: number, c1: number, r2: number, c2: number) => {
+    const key = getLineKeyBetween(r1, c1, r2, c2);
+    if (!key || lines[key]) return false;
+    onLineClick(key);
+    return true;
+  };
+
+  const handleDotPointerDown = (
+    r: number,
+    c: number,
+    e: React.PointerEvent<SVGCircleElement>
+  ) => {
+    if (!isMyTurn) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    // Tap-then-Tap: if a dot is already selected and this dot is a valid unclaimed neighbor, connect!
+    if (selectedDot) {
+      const key = getLineKeyBetween(selectedDot.r, selectedDot.c, r, c);
+      if (key && !lines[key]) {
+        commitConnection(selectedDot.r, selectedDot.c, r, c);
+        setSelectedDot(null);
+        setDragPoint(null);
+        dragOriginRef.current = null;
+        return;
+      }
+    }
+
+    // Only allow selecting dots that have at least one unclaimed edge
+    const available = getAvailableNeighbors(r, c);
+    if (available.length === 0) {
+      setSelectedDot(null);
+      setDragPoint(null);
+      dragOriginRef.current = null;
+      return;
+    }
+
+    const dotX = padding + c * spacing;
+    const dotY = padding + r * spacing;
+    const coords = getSvgCoords(e.clientX, e.clientY) || { x: dotX, y: dotY };
+    const wasAlreadySelected = selectedDot?.r === r && selectedDot?.c === c;
+
+    dragOriginRef.current = {
+      r,
+      c,
+      startX: coords.x,
+      startY: coords.y,
+      wasAlreadySelected,
+      moved: false
+    };
+    setSelectedDot({ r, c });
+    setDragPoint(null);
+
+    try {
+      svgRef.current?.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore if synthetic event doesn't support pointer capture
+    }
+  };
+
+  const handleSvgPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    const origin = dragOriginRef.current;
+    if (!origin || !isMyTurn) return;
+
+    const coords = getSvgCoords(e.clientX, e.clientY);
+    if (!coords) return;
+
+    if (!origin.moved && Math.hypot(coords.x - origin.startX, coords.y - origin.startY) > 6) {
+      origin.moved = true;
+    }
+
+    if (origin.moved) {
+      setDragPoint(coords);
+
+      // Snap immediately as soon as pointer enters snap radius of a valid adjacent dot
+      const neighbors = getAvailableNeighbors(origin.r, origin.c);
+      const snapRadius = 20;
+      let closest: { r: number; c: number; dist: number } | null = null;
+
+      for (const n of neighbors) {
+        const nx = padding + n.c * spacing;
+        const ny = padding + n.r * spacing;
+        const dist = Math.hypot(coords.x - nx, coords.y - ny);
+        if (dist <= snapRadius && (!closest || dist < closest.dist)) {
+          closest = { r: n.r, c: n.c, dist };
+        }
+      }
+
+      if (closest) {
+        commitConnection(origin.r, origin.c, closest.r, closest.c);
+        dragOriginRef.current = null;
+        setDragPoint(null);
+        setSelectedDot(null);
+        try {
+          svgRef.current?.releasePointerCapture(e.pointerId);
+        } catch {
+          // Ignore
+        }
+      }
+    }
+  };
+
+  const handleSvgPointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    const origin = dragOriginRef.current;
+    if (!origin) return;
+
+    dragOriginRef.current = null;
+    try {
+      svgRef.current?.releasePointerCapture(e.pointerId);
+    } catch {
+      // Ignore
+    }
+
+    if (origin.moved) {
+      const coords = getSvgCoords(e.clientX, e.clientY);
+      if (coords) {
+        const neighbors = getAvailableNeighbors(origin.r, origin.c);
+        const snapRadius = 22;
+        let closest: { r: number; c: number; dist: number } | null = null;
+
+        for (const n of neighbors) {
+          const nx = padding + n.c * spacing;
+          const ny = padding + n.r * spacing;
+          const dist = Math.hypot(coords.x - nx, coords.y - ny);
+          if (dist <= snapRadius && (!closest || dist < closest.dist)) {
+            closest = { r: n.r, c: n.c, dist };
+          }
+        }
+
+        if (closest) {
+          commitConnection(origin.r, origin.c, closest.r, closest.c);
+        }
+      }
+      setDragPoint(null);
+      setSelectedDot(null);
+    } else {
+      // Tap-then-Tap: released without dragging
+      setDragPoint(null);
+      if (origin.wasAlreadySelected) {
+        // Tapping the selected dot again cancels selection
+        setSelectedDot(null);
+      } else {
+        setSelectedDot({ r: origin.r, c: origin.c });
+      }
+    }
+  };
+
+  const handleSvgPointerCancel = () => {
+    dragOriginRef.current = null;
+    setDragPoint(null);
+  };
+
+  const handleSvgBackgroundPointerDown = () => {
+    if (selectedDot && !dragOriginRef.current) {
+      setSelectedDot(null);
+      setDragPoint(null);
+    }
+  };
+
+  const availableNeighborsSet = new Set<string>();
+  if (selectedDot && isMyTurn) {
+    for (const n of getAvailableNeighbors(selectedDot.r, selectedDot.c)) {
+      availableNeighborsSet.add(`${n.r}_${n.c}`);
+    }
+  }
 
   return (
-    <div className="w-full flex items-center justify-center select-none">
+    <div className="w-full h-full flex items-center justify-center select-none">
       <svg
+        ref={svgRef}
         viewBox={`0 0 ${boardSize} ${boardSize}`}
-        className="w-full h-auto max-w-[560px] mx-auto block touch-manipulation"
+        preserveAspectRatio="xMidYMid meet"
+        className="w-full h-full block select-none"
+        style={{ touchAction: 'none' }}
+        onPointerDown={handleSvgBackgroundPointerDown}
+        onPointerMove={handleSvgPointerMove}
+        onPointerUp={handleSvgPointerUp}
+        onPointerCancel={handleSvgPointerCancel}
         role="img"
         aria-label={`${N} by ${N} Dots and Boxes board`}
       >
         {/* 1. Boxes layer (bottom) */}
-        <g>
+        <g style={{ pointerEvents: 'none' }}>
           {Array.from({ length: boxesCount }, (_, r) =>
             Array.from({ length: boxesCount }, (_, c) => {
               const boxKey = `${r}_${c}`;
@@ -1154,7 +1457,7 @@ function DotsAndBoxesBoard({
                 ? box.color === 'blue'
                   ? 'rgba(59, 130, 246, 0.28)'
                   : 'rgba(236, 72, 153, 0.28)'
-                : 'rgba(15, 23, 42, 0.25)';
+                : 'rgba(15, 23, 42, 0.22)';
 
               const textColor = box
                 ? box.color === 'blue'
@@ -1181,7 +1484,6 @@ function DotsAndBoxesBoard({
                       fill={textColor}
                       fontSize={20}
                       fontWeight={800}
-                      style={{ pointerEvents: 'none' }}
                     >
                       {box.initial}
                     </text>
@@ -1192,8 +1494,8 @@ function DotsAndBoxesBoard({
           )}
         </g>
 
-        {/* 2. Lines layer (middle) */}
-        <g>
+        {/* 2. Lines layer (middle - purely visual, no click/tap listeners) */}
+        <g style={{ pointerEvents: 'none' }}>
           {/* Horizontal Lines: N rows x (N - 1) cols */}
           {Array.from({ length: N }, (_, r) =>
             Array.from({ length: N - 1 }, (_, c) => {
@@ -1203,7 +1505,6 @@ function DotsAndBoxesBoard({
               const y1 = padding + r * spacing;
               const x2 = padding + (c + 1) * spacing;
               const y2 = padding + r * spacing;
-              const canClick = !line && isMyTurn;
 
               const stroke = line
                 ? line.color === 'blue'
@@ -1212,46 +1513,17 @@ function DotsAndBoxesBoard({
                 : '#334155';
 
               return (
-                <g
+                <line
                   key={hKey}
-                  onClick={() => canClick && onLineClick(hKey)}
-                  className={canClick ? 'cursor-pointer group' : 'cursor-default'}
-                >
-                  {/* Visible track or claimed line */}
-                  <line
-                    x1={x1}
-                    y1={y1}
-                    x2={x2}
-                    y2={y2}
-                    stroke={stroke}
-                    strokeWidth={line ? 6 : 3}
-                    strokeLinecap="round"
-                    strokeOpacity={line ? 1 : isMyTurn ? 0.65 : 0.3}
-                  />
-                  {/* Hover preview line */}
-                  {canClick && (
-                    <line
-                      x1={x1}
-                      y1={y1}
-                      x2={x2}
-                      y2={y2}
-                      stroke={hoverColor}
-                      strokeWidth={6}
-                      strokeLinecap="round"
-                      className="opacity-0 group-hover:opacity-75 transition-opacity duration-150"
-                    />
-                  )}
-                  {/* Wide invisible hit area for effortless mobile tapping */}
-                  <line
-                    x1={x1}
-                    y1={y1}
-                    x2={x2}
-                    y2={y2}
-                    stroke="transparent"
-                    strokeWidth={22}
-                    strokeLinecap="round"
-                  />
-                </g>
+                  x1={x1}
+                  y1={y1}
+                  x2={x2}
+                  y2={y2}
+                  stroke={stroke}
+                  strokeWidth={line ? 6 : 2.5}
+                  strokeLinecap="round"
+                  strokeOpacity={line ? 1 : 0.35}
+                />
               );
             })
           )}
@@ -1265,7 +1537,6 @@ function DotsAndBoxesBoard({
               const y1 = padding + r * spacing;
               const x2 = padding + c * spacing;
               const y2 = padding + (r + 1) * spacing;
-              const canClick = !line && isMyTurn;
 
               const stroke = line
                 ? line.color === 'blue'
@@ -1274,66 +1545,115 @@ function DotsAndBoxesBoard({
                 : '#334155';
 
               return (
-                <g
+                <line
                   key={vKey}
-                  onClick={() => canClick && onLineClick(vKey)}
-                  className={canClick ? 'cursor-pointer group' : 'cursor-default'}
-                >
-                  {/* Visible track or claimed line */}
-                  <line
-                    x1={x1}
-                    y1={y1}
-                    x2={x2}
-                    y2={y2}
-                    stroke={stroke}
-                    strokeWidth={line ? 6 : 3}
-                    strokeLinecap="round"
-                    strokeOpacity={line ? 1 : isMyTurn ? 0.65 : 0.3}
-                  />
-                  {/* Hover preview line */}
-                  {canClick && (
-                    <line
-                      x1={x1}
-                      y1={y1}
-                      x2={x2}
-                      y2={y2}
-                      stroke={hoverColor}
-                      strokeWidth={6}
-                      strokeLinecap="round"
-                      className="opacity-0 group-hover:opacity-75 transition-opacity duration-150"
-                    />
-                  )}
-                  {/* Wide invisible hit area for effortless mobile tapping */}
-                  <line
-                    x1={x1}
-                    y1={y1}
-                    x2={x2}
-                    y2={y2}
-                    stroke="transparent"
-                    strokeWidth={22}
-                    strokeLinecap="round"
-                  />
-                </g>
+                  x1={x1}
+                  y1={y1}
+                  x2={x2}
+                  y2={y2}
+                  stroke={stroke}
+                  strokeWidth={line ? 6 : 2.5}
+                  strokeLinecap="round"
+                  strokeOpacity={line ? 1 : 0.35}
+                />
               );
             })
+          )}
+
+          {/* Live rubber-band preview line when dragging from selectedDot */}
+          {selectedDot && dragPoint && isMyTurn && (
+            <line
+              x1={padding + selectedDot.c * spacing}
+              y1={padding + selectedDot.r * spacing}
+              x2={dragPoint.x}
+              y2={dragPoint.y}
+              stroke={activePreviewHex}
+              strokeWidth={5}
+              strokeLinecap="round"
+              strokeDasharray="6 5"
+              strokeOpacity={0.9}
+            />
           )}
         </g>
 
         {/* 3. Dots layer (top) */}
         <g>
           {Array.from({ length: N }, (_, r) =>
-            Array.from({ length: N }, (_, c) => (
-              <circle
-                key={`dot_${r}_${c}`}
-                cx={padding + c * spacing}
-                cy={padding + r * spacing}
-                r={5.5}
-                fill="#e2e8f0"
-                stroke="#0f172a"
-                strokeWidth={1.5}
-                style={{ pointerEvents: 'none' }}
-              />
-            ))
+            Array.from({ length: N }, (_, c) => {
+              const cx = padding + c * spacing;
+              const cy = padding + r * spacing;
+              const isSelected = selectedDot?.r === r && selectedDot?.c === c;
+              const isValidNeighbor = availableNeighborsSet.has(`${r}_${c}`);
+              const hasMoves = isMyTurn && getAvailableNeighbors(r, c).length > 0;
+              const canInteract = isMyTurn && (hasMoves || isValidNeighbor);
+
+              return (
+                <g key={`dot_group_${r}_${c}`}>
+                  {/* Selected dot glowing halo & ring */}
+                  {isSelected && (
+                    <>
+                      <circle
+                        cx={cx}
+                        cy={cy}
+                        r={15}
+                        fill={activeGlowRgba}
+                        style={{ pointerEvents: 'none' }}
+                      />
+                      <circle
+                        cx={cx}
+                        cy={cy}
+                        r={11.5}
+                        fill="none"
+                        stroke={activeHex}
+                        strokeWidth={2.5}
+                        style={{ pointerEvents: 'none' }}
+                      />
+                    </>
+                  )}
+
+                  {/* Valid adjacent dot target ring for Tap-then-Tap / Drag */}
+                  {isValidNeighbor && !isSelected && (
+                    <circle
+                      cx={cx}
+                      cy={cy}
+                      r={11}
+                      fill={activeGlowRgba}
+                      stroke={activePreviewHex}
+                      strokeWidth={1.75}
+                      strokeDasharray="3 3"
+                      style={{ pointerEvents: 'none' }}
+                    />
+                  )}
+
+                  {/* Visible dot */}
+                  <circle
+                    cx={cx}
+                    cy={cy}
+                    r={isSelected ? 7.5 : isValidNeighbor ? 6.5 : 5.5}
+                    fill={
+                      isSelected
+                        ? activePreviewHex
+                        : isValidNeighbor
+                        ? '#f8fafc'
+                        : '#e2e8f0'
+                    }
+                    stroke="#0f172a"
+                    strokeWidth={1.5}
+                    style={{ pointerEvents: 'none' }}
+                  />
+
+                  {/* Generous invisible touch hit-circle centered over dot */}
+                  <circle
+                    cx={cx}
+                    cy={cy}
+                    r={18}
+                    fill="transparent"
+                    onPointerDown={(e) => handleDotPointerDown(r, c, e)}
+                    className={canInteract ? 'cursor-pointer' : 'cursor-default'}
+                  />
+                </g>
+              );
+            })
           )}
         </g>
       </svg>
