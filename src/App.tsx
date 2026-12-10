@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { db, testConnection } from './firebase';
 import {
   doc,
+  getDoc,
   setDoc,
   updateDoc,
   onSnapshot,
@@ -21,6 +22,8 @@ import {
   X
 } from 'lucide-react';
 import {
+  ACTIVE_SESSION_KEY,
+  ActiveSessionState,
   DEFAULT_AVATARS,
   DEFAULT_LUDO_AVATARS,
   GameType,
@@ -46,15 +49,128 @@ function getInitialUrlParams(): { roomCode: string; game: GameType } {
   };
 }
 
-export default function App() {
-  const initialParams = useRef(getInitialUrlParams());
+function loadSavedSession(): ActiveSessionState | null {
+  try {
+    const raw = localStorage.getItem(ACTIVE_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as ActiveSessionState;
+    if (!parsed || typeof parsed !== 'object' || !parsed.status) return null;
+    if (parsed.status === 'demo') {
+      return parsed.demoSnapshot ? parsed : null;
+    }
+    if (
+      (parsed.status === 'waiting' || parsed.status === 'playing') &&
+      parsed.roomCode &&
+      parsed.myCharacter
+    ) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
 
-  const [inviteRoomCode, setInviteRoomCode] = useState<string>(initialParams.current.roomCode);
-  const [selectedGame, setSelectedGame] = useState<GameType>(initialParams.current.game);
-  const [view, setView] = useState<'home' | 'selector' | 'game' | 'demo'>(() =>
-    initialParams.current.roomCode ? 'selector' : 'home'
-  );
-  const [demoRoom, setDemoRoom] = useState<RoomData | null>(null);
+function saveActiveSession(session: ActiveSessionState): void {
+  try {
+    localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(session));
+  } catch {
+    // Fallback if inline data URLs exceed localStorage quota in demo mode
+    if (session.status === 'demo') {
+      try {
+        const slimSnapshot: RoomData = {
+          ...session.demoSnapshot,
+          souravAvatar: '',
+          sonaiAvatar: '',
+          ludoTokens: undefined
+        };
+        localStorage.setItem(
+          ACTIVE_SESSION_KEY,
+          JSON.stringify({ ...session, demoSnapshot: slimSnapshot })
+        );
+      } catch {
+        // Ignore storage quota failure
+      }
+    }
+  }
+}
+
+function clearActiveSession(): void {
+  try {
+    localStorage.removeItem(ACTIVE_SESSION_KEY);
+  } catch {
+    // Ignore
+  }
+}
+
+interface BootstrapState {
+  inviteRoomCode: string;
+  selectedGame: GameType;
+  view: 'home' | 'selector' | 'game' | 'demo';
+  roomId: string | null;
+  myRole: PlayerRole | null;
+  demoRoom: RoomData | null;
+}
+
+function computeBootstrapState(): BootstrapState {
+  const urlParams = getInitialUrlParams();
+  if (urlParams.roomCode) {
+    // Prioritize joining a newly opened ?room= invite link
+    clearActiveSession();
+    return {
+      inviteRoomCode: urlParams.roomCode,
+      selectedGame: urlParams.game,
+      view: 'selector',
+      roomId: urlParams.roomCode,
+      myRole: null,
+      demoRoom: null
+    };
+  }
+
+  const saved = loadSavedSession();
+  if (saved?.status === 'demo') {
+    return {
+      inviteRoomCode: '',
+      selectedGame: saved.game,
+      view: 'demo',
+      roomId: null,
+      myRole: null,
+      demoRoom: saved.demoSnapshot
+    };
+  }
+
+  if (saved && (saved.status === 'waiting' || saved.status === 'playing')) {
+    return {
+      inviteRoomCode: '',
+      selectedGame: saved.game,
+      view: saved.status === 'playing' ? 'game' : 'selector',
+      roomId: saved.roomCode,
+      myRole: saved.myCharacter,
+      demoRoom: null
+    };
+  }
+
+  return {
+    inviteRoomCode: '',
+    selectedGame: 'dots',
+    view: 'home',
+    roomId: null,
+    myRole: null,
+    demoRoom: null
+  };
+}
+
+export default function App() {
+  const bootstrapRef = useRef<BootstrapState | null>(null);
+  if (!bootstrapRef.current) {
+    bootstrapRef.current = computeBootstrapState();
+  }
+  const boot = bootstrapRef.current;
+
+  const [inviteRoomCode, setInviteRoomCode] = useState<string>(boot.inviteRoomCode);
+  const [selectedGame, setSelectedGame] = useState<GameType>(boot.selectedGame);
+  const [view, setView] = useState<'home' | 'selector' | 'game' | 'demo'>(boot.view);
+  const [demoRoom, setDemoRoom] = useState<RoomData | null>(boot.demoRoom);
 
   // Saved custom Dots & Boxes face avatars in localStorage
   const [customAvatars, setCustomAvatars] = useState<{
@@ -83,10 +199,8 @@ export default function App() {
   const [ludoTheme, setLudoTheme] = useState<LudoTheme>('love');
 
   // Active role & room state
-  const [myRole, setMyRole] = useState<PlayerRole | null>(null);
-  const [roomId, setRoomId] = useState<string | null>(() =>
-    initialParams.current.roomCode ? initialParams.current.roomCode : null
-  );
+  const [myRole, setMyRole] = useState<PlayerRole | null>(boot.myRole);
+  const [roomId, setRoomId] = useState<string | null>(boot.roomId);
   const [roomData, setRoomData] = useState<RoomData | null>(null);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string>('');
@@ -99,6 +213,17 @@ export default function App() {
     testConnection();
   }, []);
 
+  // Persist Demo Mode snapshot after every move/update
+  useEffect(() => {
+    if (view === 'demo' && demoRoom) {
+      saveActiveSession({
+        status: 'demo',
+        game: demoRoom.gameType || selectedGame,
+        demoSnapshot: demoRoom
+      });
+    }
+  }, [view, demoRoom, selectedGame]);
+
   // Real-time Firestore listener whenever roomId is set
   useEffect(() => {
     if (!roomId) return;
@@ -107,6 +232,7 @@ export default function App() {
       roomRef,
       (docSnap) => {
         if (!docSnap.exists()) {
+          clearActiveSession();
           setErrorMessage('Room was closed or does not exist.');
           setRoomData(null);
           setRoomId(null);
@@ -115,22 +241,24 @@ export default function App() {
           if (window.location.search.includes('room=')) {
             window.history.replaceState({}, '', window.location.pathname);
           }
-          setView('selector');
+          setView('home');
           return;
         }
 
         const data = docSnap.data() as RoomData;
         setRoomData(data);
 
-        // Sync selected game from Firestore document
-        if (data.gameType === 'ludo') {
-          setSelectedGame('ludo');
-        } else if (data.gameType === 'dots') {
-          setSelectedGame('dots');
-        }
+        const resolvedGame: GameType = data.gameType === 'ludo' ? 'ludo' : 'dots';
+        setSelectedGame(resolvedGame);
 
-        // If game started or finished and we have a role, automatically switch to game view
+        // If game started or finished and we have a role, switch to game view and persist 'playing' session
         if ((data.status === 'playing' || data.status === 'finished') && myRole) {
+          saveActiveSession({
+            status: 'playing',
+            game: resolvedGame,
+            roomCode: data.roomId || roomId,
+            myCharacter: myRole
+          });
           setView('game');
         } else if (data.status !== 'waiting' && !myRole) {
           setErrorMessage('This match has already started.');
@@ -143,6 +271,46 @@ export default function App() {
     );
     return () => unsubscribe();
   }, [roomId, myRole]);
+
+  // Silent background-to-foreground resume: sync latest Firestore room data without resetting UI
+  useEffect(() => {
+    const handleVisibilityChange = async () => {
+      if (document.visibilityState !== 'visible') return;
+      if (!roomId || view === 'demo') return;
+
+      try {
+        const snap = await getDoc(doc(db, 'rooms', roomId));
+        if (!snap.exists()) {
+          clearActiveSession();
+          setErrorMessage('Room was closed or does not exist.');
+          setRoomData(null);
+          setRoomId(null);
+          setMyRole(null);
+          setInviteRoomCode('');
+          setView('home');
+          return;
+        }
+
+        const freshData = snap.data() as RoomData;
+        setRoomData(freshData);
+        const resolvedGame: GameType = freshData.gameType === 'ludo' ? 'ludo' : 'dots';
+        if ((freshData.status === 'playing' || freshData.status === 'finished') && myRole) {
+          saveActiveSession({
+            status: 'playing',
+            game: resolvedGame,
+            roomCode: freshData.roomId || roomId,
+            myCharacter: myRole
+          });
+          setView('game');
+        }
+      } catch {
+        // Silent background resume failure; onSnapshot remains active
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, [roomId, myRole, view]);
 
   // Dots & Boxes face avatar lookup
   const getDisplayAvatar = (role: PlayerRole): string => {
@@ -259,6 +427,12 @@ export default function App() {
 
     try {
       await setDoc(doc(db, 'rooms', newCode), initialRoom);
+      saveActiveSession({
+        status: 'waiting',
+        game: selectedGame,
+        roomCode: newCode,
+        myCharacter: role
+      });
       setMyRole(role);
       setRoomId(newCode);
       setRoomData(initialRoom);
@@ -300,6 +474,13 @@ export default function App() {
 
       setMyRole(role);
       await updateDoc(doc(db, 'rooms', roomId), updates);
+
+      saveActiveSession({
+        status: 'playing',
+        game: roomData.gameType === 'ludo' ? 'ludo' : 'dots',
+        roomCode: roomId,
+        myCharacter: role
+      });
 
       setInviteRoomCode('');
       if (window.location.search.includes('room=')) {
@@ -346,6 +527,7 @@ export default function App() {
 
   // Cancel waiting modal or leave active match
   const handleLeaveRoom = async () => {
+    clearActiveSession();
     if (roomId && roomData && roomData.status === 'waiting' && myRole === roomData.hostRole) {
       try {
         await deleteDoc(doc(db, 'rooms', roomId));
@@ -444,11 +626,25 @@ export default function App() {
             </p>
           </div>
 
+          {errorMessage && (
+            <div className="px-4 py-2.5 bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs sm:text-sm rounded-xl flex items-center justify-between">
+              <span>{errorMessage}</span>
+              <button
+                type="button"
+                onClick={() => setErrorMessage('')}
+                className="text-rose-400 hover:text-white font-bold ml-3"
+              >
+                ×
+              </button>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 gap-4">
             {/* Card 1: Dots & Boxes */}
             <button
               type="button"
               onClick={() => {
+                clearActiveSession();
                 setErrorMessage('');
                 setSelectedGame('dots');
                 setView('selector');
@@ -475,6 +671,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
+                clearActiveSession();
                 setErrorMessage('');
                 setSelectedGame('ludo');
                 setView('selector');
@@ -508,6 +705,7 @@ export default function App() {
     const activeGame: GameType = roomData?.gameType || selectedGame;
     const isLudo = activeGame === 'ludo';
     const waitingHostRole = isGuestFlow && roomData ? roomData.hostRole : null;
+    const isResumingWaiting = Boolean(!isGuestFlow && roomId && myRole && !roomData);
     const isWaitingPopupOpen = Boolean(!isGuestFlow && roomData && roomData.status === 'waiting' && myRole);
     const partnerRole: PlayerRole | null = myRole
       ? myRole === 'sourav'
@@ -539,6 +737,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
+                clearActiveSession();
                 setInviteRoomCode('');
                 setRoomId(null);
                 setRoomData(null);
@@ -572,6 +771,8 @@ export default function App() {
                         : `room ${roomData.roomId}`
                     }`
                   : `Connecting to room ${inviteRoomCode}...`
+                : isResumingWaiting
+                ? `Restoring room ${roomId}...`
                 : 'Tap your face to start a room and invite your partner'}
             </p>
           </div>
@@ -668,6 +869,7 @@ export default function App() {
                 waitingHostRole !== role;
               const cardDisabled =
                 isSubmittingRoom ||
+                isResumingWaiting ||
                 (isGuestFlow && (!roomData || roomData.status !== 'waiting' || isHostWaitingCard));
 
               return (
@@ -794,8 +996,9 @@ export default function App() {
             <div className="pt-1 flex justify-center">
               <button
                 type="button"
+                disabled={isResumingWaiting || isSubmittingRoom}
                 onClick={handleStartDemo}
-                className="w-full py-3 px-4 rounded-2xl bg-slate-900/80 hover:bg-slate-800/90 border border-slate-700/80 hover:border-slate-500 text-slate-200 font-bold text-sm flex items-center justify-center gap-2 transition active:scale-[0.98]"
+                className="w-full py-3 px-4 rounded-2xl bg-slate-900/80 hover:bg-slate-800/90 border border-slate-700/80 hover:border-slate-500 text-slate-200 font-bold text-sm flex items-center justify-center gap-2 transition active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Play className="w-4 h-4 text-amber-300 fill-amber-300/30 shrink-0" />
                 <span>Test Demo (Solo)</span>
@@ -923,6 +1126,7 @@ export default function App() {
     };
 
     const handleExitDemo = () => {
+      clearActiveSession();
       setDemoRoom(null);
       setView('home');
     };
@@ -963,6 +1167,35 @@ export default function App() {
   }
 
   // 5. Active Multiplayer Game View (Dots & Boxes or Love Ludo)
+  if (!roomData && roomId && myRole) {
+    return (
+      <div className="min-h-[100dvh] bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-950 text-white flex flex-col items-center justify-center p-5 select-none">
+        <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-6 max-w-xs w-full text-center space-y-4 shadow-2xl">
+          <div className="w-8 h-8 rounded-full border-2 border-blue-400 border-t-transparent animate-spin mx-auto" />
+          <div className="space-y-1">
+            <h2 className="text-base font-bold">Resuming Match</h2>
+            <p className="text-xs text-slate-400">
+              Reconnecting to room {roomId}...
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              clearActiveSession();
+              setRoomId(null);
+              setRoomData(null);
+              setMyRole(null);
+              setView('home');
+            }}
+            className="w-full py-2 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 transition"
+          >
+            Back to Home
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (!roomData || !myRole || !roomId) {
     return null;
   }

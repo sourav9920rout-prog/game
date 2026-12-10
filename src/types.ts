@@ -103,3 +103,19 @@ export const LUDO_STORAGE_KEYS: Record<PlayerRole, string> = {
   sourav: 'ludo_token_sourav',
   sonai: 'ludo_token_sonai'
 };
+
+export const ACTIVE_SESSION_KEY = 'active_session_state';
+
+export type ActiveSessionState =
+  | {
+      status: 'waiting' | 'playing';
+      game: GameType;
+      roomCode: string;
+      myCharacter: PlayerRole;
+    }
+  | {
+      status: 'demo';
+      game: GameType;
+      demoSnapshot: RoomData;
+    };
+

@@ -277,137 +277,88 @@ function playTone(
   }
 }
 
-// Weighted Dice Engine:
-// - Normal Theme: completely fair 1/6 for both players
-// - Love Theme (~90% Sonai win rate):
-//   * Sonai gets ~80% combined weight on beneficial numbers (finish home, capture Sourav, Heart safe tile, or 6)
-//   * Sourav gets a subtle handicap on 6s & exact capture numbers while keeping all 1-6 rolls valid
+// Balanced Dice Engine:
+// - Normal Theme: strictly uniform 1/6 for both Sourav and Sonai
+// - Love Theme (~60% natural Sonai win rate):
+//   * Sourav: 100% fair uniform 1/6 (no handicap)
+//   * Sonai on bonus roll after a 6 (consecutiveSixes > 0): strictly uniform 1/6 (no consecutive 6 boost)
+//   * Sonai on normal rolls: 2/3 of turns are strictly uniform 1/6; ~1/3 of turns apply a subtle 20% nudge
+//     favoring a helpful non-6 move (finish home, capture, or Heart safe tile) when available,
+//     with base 6 probability capped at <= 22%.
 function rollLudoDice(
   role: PlayerRole,
   theme: LudoTheme,
   tokens: LudoTokens,
   consecutiveSixes: number
 ): number {
-  if (theme === 'normal') {
+  if (theme === 'normal' || role === 'sourav') {
     return Math.floor(Math.random() * 6) + 1;
   }
 
-  if (role === 'sonai') {
-    const beneficialPriority = [0, 0, 0, 0, 0, 0];
+  // No Consecutive 6 Boost: any bonus roll earned from rolling a 6 is strictly fair 1/6
+  if (consecutiveSixes > 0) {
+    return Math.floor(Math.random() * 6) + 1;
+  }
 
-    for (let d = 1; d <= 6; d++) {
-      let score = 0;
+  // Most turns (~2 out of 3) use normal uniform 1-6 rolls
+  if (Math.random() >= 1 / 3) {
+    return Math.floor(Math.random() * 6) + 1;
+  }
 
-      for (const step of tokens.sonai) {
-        if (!isTokenMovable(step, d)) continue;
-        const next = step === -1 ? 0 : step + d;
+  // On ~1 out of 3 turns, check for helpful non-6 moves (1-5)
+  const helpfulNonSix: Array<{ dice: number; tier: number }> = [];
+  for (let d = 1; d <= 5; d++) {
+    let bestTier = 0;
+    for (const step of tokens.sonai) {
+      if (!isTokenMovable(step, d)) continue;
+      const next = step === -1 ? 0 : step + d;
 
-        if (next === 56) {
-          score = Math.max(score, 3.2); // (b) center finish
-        } else if (
-          step >= 0 &&
-          next <= 50 &&
-          !SAFE_TRACK_INDICES.has((START_INDEX.sonai + next) % 52) &&
-          tokens.sourav.some(
-            (opp) =>
-              opp >= 0 &&
-              opp <= 50 &&
-              (START_INDEX.sourav + opp) % 52 ===
-                (START_INDEX.sonai + next) % 52
-          )
-        ) {
-          score = Math.max(score, 2.8); // (a) capture Sourav
-        } else if (
-          step >= 0 &&
-          next <= 50 &&
-          SAFE_TRACK_INDICES.has((START_INDEX.sonai + next) % 52)
-        ) {
-          score = Math.max(score, 1.9); // (c) Heart safe tile
-        }
-      }
-
-      // (d) rolling 6 when she has yard tokens or wants a bonus turn (avoiding 3rd 6 forfeit)
-      if (d === 6 && consecutiveSixes < 2) {
-        const canUseSix = tokens.sonai.some((s) => isTokenMovable(s, 6));
-        if (canUseSix) {
-          score = Math.max(score, 2.5);
-        }
-      }
-
-      beneficialPriority[d - 1] = score;
-    }
-
-    const beneficialIndices: number[] = [];
-    const regularIndices: number[] = [];
-    for (let i = 0; i < 6; i++) {
-      if (beneficialPriority[i] > 0) beneficialIndices.push(i);
-      else regularIndices.push(i);
-    }
-
-    const finalWeights = [0, 0, 0, 0, 0, 0];
-    if (beneficialIndices.length === 0) {
-      for (let i = 0; i < 6; i++) finalWeights[i] = 1;
-    } else if (regularIndices.length === 0) {
-      for (const idx of beneficialIndices) {
-        finalWeights[idx] = beneficialPriority[idx];
-      }
-    } else {
-      // Split 80% total probability across beneficial numbers, 20% across non-beneficial
-      const sumBen = beneficialIndices.reduce(
-        (acc, idx) => acc + beneficialPriority[idx],
-        0
-      );
-      for (const idx of beneficialIndices) {
-        finalWeights[idx] = 0.8 * (beneficialPriority[idx] / sumBen);
-      }
-      const perReg = 0.2 / regularIndices.length;
-      for (const idx of regularIndices) {
-        finalWeights[idx] = perReg;
+      if (next === 56) {
+        bestTier = Math.max(bestTier, 3); // Enter center home finish
+      } else if (
+        step >= 0 &&
+        next <= 50 &&
+        !SAFE_TRACK_INDICES.has((START_INDEX.sonai + next) % 52) &&
+        tokens.sourav.some(
+          (opp) =>
+            opp >= 0 &&
+            opp <= 50 &&
+            (START_INDEX.sourav + opp) % 52 ===
+              (START_INDEX.sonai + next) % 52
+        )
+      ) {
+        bestTier = Math.max(bestTier, 2); // Capture Sourav's token
+      } else if (
+        step >= 0 &&
+        next <= 50 &&
+        SAFE_TRACK_INDICES.has((START_INDEX.sonai + next) % 52)
+      ) {
+        bestTier = Math.max(bestTier, 1); // Land on Heart safe tile
       }
     }
-
-    // Never favor a 3rd consecutive 6 that would forfeit Sonai's turn
-    if (consecutiveSixes >= 2) {
-      finalWeights[5] = Math.min(finalWeights[5], 0.02);
+    if (bestTier > 0) {
+      helpfulNonSix.push({ dice: d, tier: bestTier });
     }
+  }
 
-    const total = finalWeights.reduce((acc, w) => acc + w, 0);
-    let pick = Math.random() * total;
-    for (let i = 0; i < 6; i++) {
-      pick -= finalWeights[i];
-      if (pick <= 0) return i + 1;
+  // Light 20% nudge toward a helpful non-6 move when available
+  if (helpfulNonSix.length > 0 && Math.random() < 0.2) {
+    const totalTier = helpfulNonSix.reduce((sum, item) => sum + item.tier, 0);
+    let pick = Math.random() * totalTier;
+    for (const item of helpfulNonSix) {
+      pick -= item.tier;
+      if (pick <= 0) return item.dice;
     }
+    return helpfulNonSix[0].dice;
+  }
+
+  // Subtle base 6 probability capped at <= 22% (when a 6 is usable), uniform across 1-5
+  const canUseSix = tokens.sonai.some((s) => isTokenMovable(s, 6));
+  const sixProb = canUseSix ? 0.22 : 1 / 6;
+  if (Math.random() < sixProb) {
     return 6;
   }
-
-  // Subtle handicap for Sourav in Love Theme
-  const souravWeights = [1.0, 1.0, 1.0, 1.0, 1.0, 0.42];
-  for (let d = 1; d <= 6; d++) {
-    const wouldCaptureSonai = tokens.sourav.some((step) => {
-      if (step < 0 || step >= 51) return false;
-      const next = step + d;
-      if (next > 50) return false;
-      const trackIdx = (START_INDEX.sourav + next) % 52;
-      if (SAFE_TRACK_INDICES.has(trackIdx)) return false;
-      return tokens.sonai.some(
-        (opp) =>
-          opp >= 0 &&
-          opp <= 50 &&
-          (START_INDEX.sonai + opp) % 52 === trackIdx
-      );
-    });
-    if (wouldCaptureSonai) {
-      souravWeights[d - 1] *= 0.3;
-    }
-  }
-
-  const total = souravWeights.reduce((acc, w) => acc + w, 0);
-  let pick = Math.random() * total;
-  for (let i = 0; i < 6; i++) {
-    pick -= souravWeights[i];
-    if (pick <= 0) return i + 1;
-  }
-  return 1;
+  return Math.floor(Math.random() * 5) + 1;
 }
 
 interface FloatingHeart {
