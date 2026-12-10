@@ -4,29 +4,38 @@
       "type": "object",
       "properties": {
         "roomId": { "type": "string", "maxLength": 5 },
-        "hostName": { "type": "string", "maxLength": 50 },
-        "guestName": { "type": "string", "maxLength": 50 },
+        "gameType": { "type": "string" },
+        "hostRole": { "type": "string" },
+        "guestRole": { "type": "string" },
         "gridSize": { "type": "number" },
-        "hostColor": { "type": "string" },
-        "guestColor": { "type": "string" },
         "status": { "type": "string" },
         "currentTurn": { "type": "string" },
         "scores": { "type": "object" },
         "lines": { "type": "object" },
         "boxes": { "type": "object" },
         "winner": { "type": "string" },
-        "hostUndosLeft": { "type": "number" },
-        "guestUndosLeft": { "type": "number" },
+        "souravAvatar": { "type": "string" },
+        "sonaiAvatar": { "type": "string" },
+        "souravUndosLeft": { "type": "number" },
+        "sonaiUndosLeft": { "type": "number" },
         "moveHistory": { "type": "array" },
+        "theme": { "type": "string" },
+        "tokens": { "type": "object" },
+        "ludoTokens": { "type": "object" },
+        "diceValue": { "type": "number" },
+        "hasRolled": { "type": "boolean" },
+        "consecutiveSixes": { "type": "number" },
+        "lastMove": { "type": "object" },
+        "lastEvent": { "type": "object" },
         "lastUpdated": { "type": "timestamp" }
       },
-      "required": ["roomId", "hostName", "gridSize", "status", "currentTurn"]
+      "required": ["roomId", "hostRole", "status", "currentTurn"]
     }
   },
   "firestore": {
     "rooms/{roomId}": {
       "schema": "Room",
-      "description": "Game room for Dots and Boxes multiplayer"
+      "description": "Game room for Sourav & Sonai Dots and Boxes and Love Ludo multiplayer"
     }
   }
 }
